@@ -1,0 +1,38 @@
+FROM php:8.2-apache
+
+# Install required PHP extensions
+RUN docker-php-ext-install pdo pdo_mysql
+
+# Enable Apache mod_rewrite
+RUN a2enmod rewrite
+
+# Set working directory
+WORKDIR /var/www/html
+
+# Copy application files
+COPY . .
+
+# Set permissions for writable files
+RUN chown -R www-data:www-data /var/www/html && \
+    chmod 755 /var/www/html && \
+    chmod 666 /var/www/html/users.json /var/www/html/error.log
+
+# Update composer and install dependencies if needed
+RUN php -r "copy('https://getcomposer.org/installer', 'composer-setup.php');" && \
+    php composer-setup.php --install-dir=/usr/local/bin --filename=composer && \
+    php -r "unlink('composer-setup.php');"
+
+# Configure Apache
+RUN echo "ServerName localhost" >> /etc/apache2/apache2.conf && \
+    sed -i 's!/var/www/html!/var/www/html/public!g' /etc/apache2/sites-available/000-default.conf
+
+# Create public directory and move index.php there
+RUN mkdir -p public && \
+    mv index.php public/ && \
+    mv .htaccess public/
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+  CMD curl -f http://localhost/ || exit 1
+
+EXPOSE 80
